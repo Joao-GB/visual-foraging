@@ -1,8 +1,11 @@
-function renderPSAprobesFixDist(plotData, countData, edges, ylabelStr, figName, plotTitle, drP, isSens)
-    figure('Name', figName, 'Color', 'w', 'Position', [50 50 1000 850]);
+function renderPSAprobesFixDist(plotData, countData, edges, ylabelStr, figName, plotTitle, drP, isSens, diagOnly)
+    if nargin < 9 || isempty(diagOnly), diagOnly = false; end
+
+    figHeight = ternary(diagOnly, 320, 850);
+    figure('Name', figName, 'Color', 'w', 'Position', [50 50 1000 figHeight]);
     
     nBins = length(edges) - 1;
-    gridSize = nBins + 1; % 4
+    gridSize = nBins + 1;
     
     % Cria rótulos baseados nas bordas informadas
     labels = cell(1, gridSize);
@@ -18,30 +21,33 @@ function renderPSAprobesFixDist(plotData, countData, edges, ylabelStr, figName, 
     plotWidth = 3;  % tamanho de cada subplot bloco
     gapWidth  = 1;  % tamanho do espaço para a linha tracejada
     
-    % A grade tem tamanho para subplots + marginais e para as divisórias
     gridDim = ((nBins + 1) * plotWidth) + gapWidth;
-    t = tiledlayout(gridDim, gridDim, 'TileSpacing', 'compact', 'Padding', 'normal');
+    
+    if diagOnly
+        t = tiledlayout(plotWidth, gridDim, 'TileSpacing', 'compact', 'Padding', 'normal');
+    else
+        t = tiledlayout(gridDim, gridDim, 'TileSpacing', 'compact', 'Padding', 'normal');
+    end
     
     starts = [1:plotWidth:(nBins*plotWidth), (nBins*plotWidth) + gapWidth + 1];
     
     ax_core_right = []; ax_marg_right = []; ax_core_bottom = []; ax_marg_bottom = [];
-
     allVals = cellfun(@(x) max(x(:)), plotData);
     globalMax = max(allVals(:));
     if isnan(globalMax) || globalMax == 0, globalMax = 1; end
     
-    for r = 1:gridSize
+    maxR = ternary(diagOnly, 1, gridSize);
+    
+    for r = 1:maxR
         for c = 1:gridSize
-            % Se preferir deixar o canto inferior direito vazio como na outra função, 
-            % basta descomentar a linha abaixo:
-            if r == gridSize && c == gridSize, continue; end
+            if ~diagOnly && r == gridSize && c == gridSize, continue; end
             
             tileIdx = (starts(r) - 1) * gridDim + starts(c);
             ax = nexttile(tileIdx, [3, 3]); 
             
             % Captura as referências dos eixos vizinhos ao gap para desenhar as linhas
-            if r == 1 && c == nBins, ax_core_right = ax;  end
-            if r == 1 && c == gridSize, ax_marg_right = ax;  end
+            if r == 1 && c == nBins, ax_core_right = ax; end
+            if r == 1 && c == gridSize, ax_marg_right = ax; end
             if r == nBins && c == 1, ax_core_bottom = ax; end
             if r == gridSize && c == 1, ax_marg_bottom = ax; end
             
@@ -76,12 +82,23 @@ function renderPSAprobesFixDist(plotData, countData, edges, ylabelStr, figName, 
                 ylim([0 115]);
             end
             
-            % Rótulos dos eixos principais (apenas nas extremidades esquerdas/superiores)
-            if c == 1
-                ylabel({['\bf{Dist Sacc: ', labels{r}, '}\rm'], ylabelStr}, 'Interpreter', 'tex'); 
-            end
-            if r == 1
-                title(['Dist N-Sacc: ', labels{c}]); 
+            % Rótulos e Títulos dos subplots
+            if diagOnly
+                if c == 1
+                    ylabel(ylabelStr, 'Interpreter', 'tex');
+                end
+                if c == gridSize
+                    title('Marginal');
+                else
+                    title(['Dist: ', labels{c}]);
+                end
+            else
+                if c == 1
+                    ylabel({['\bf{Dist Sacc: ', labels{r}, '}\rm'], ylabelStr}, 'Interpreter', 'tex'); 
+                end
+                if r == 1
+                    title(['Dist N-Sacc: ', labels{c}]); 
+                end
             end
             
             % Rótulo de contagem (n) centralizado no topo
@@ -104,18 +121,27 @@ function renderPSAprobesFixDist(plotData, countData, edges, ylabelStr, figName, 
     drawnow; 
     tPos = t.Position;
     
-    % Linha Vertical 
-    lineX = ax_core_right.Position(1) + ax_core_right.Position(3) + ...
-            (ax_marg_right.Position(1) - (ax_core_right.Position(1) + ax_core_right.Position(3)))/2;
-            
-    annotation('line', [lineX lineX], [tPos(2) tPos(2)+tPos(4)], ...
-        'Color', [0.5 0.5 0.5], 'LineStyle', '--', 'LineWidth', 1.2);
+    % Linha Vertical (divisória da marginal)
+    if ~isempty(ax_core_right) && ~isempty(ax_marg_right)
+        lineX = ax_core_right.Position(1) + ax_core_right.Position(3) + ...
+                (ax_marg_right.Position(1) - (ax_core_right.Position(1) + ax_core_right.Position(3)))/2;
+                
+        annotation('line', [lineX lineX], [tPos(2) tPos(2)+tPos(4)], ...
+            'Color', [0.5 0.5 0.5], 'LineStyle', '--', 'LineWidth', 1.2);
+    end
         
-    % Linha Horizontal
-    row_core_bottom = ax_core_bottom.Position(2);
-    row_marg_top    = ax_marg_bottom.Position(2) + ax_marg_bottom.Position(4);
-    lineY = row_marg_top + (row_core_bottom - row_marg_top)/2;
-    
-    annotation('line', [tPos(1) tPos(1)+tPos(3)], [lineY lineY], ...
-        'Color', [0.5 0.5 0.5], 'LineStyle', '--', 'LineWidth', 1.2);
+    % Linha Horizontal (apenas para o grid 2D)
+    if ~diagOnly && ~isempty(ax_core_bottom) && ~isempty(ax_marg_bottom)
+        row_core_bottom = ax_core_bottom.Position(2);
+        row_marg_top    = ax_marg_bottom.Position(2) + ax_marg_bottom.Position(4);
+        lineY = row_marg_top + (row_core_bottom - row_marg_top)/2;
+        
+        annotation('line', [tPos(1) tPos(1)+tPos(3)], [lineY lineY], ...
+            'Color', [0.5 0.5 0.5], 'LineStyle', '--', 'LineWidth', 1.2);
+    end
+end
+
+% Função auxiliar local inline
+function val = ternary(cond, trueVal, falseVal)
+    if cond, val = trueVal; else, val = falseVal; end
 end

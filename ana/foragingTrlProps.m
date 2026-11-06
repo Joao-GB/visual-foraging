@@ -30,7 +30,7 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
     eyeData.pupil = [];
     if ~isfield(mat.prm, 'fs'), mat.prm.fs = 1000; end 
     eyeData.fs    = mat.prm.fs;
-    eyeData.sessionID = sesStr;
+    eyeData.sessionID = sesStr{2};
 %     fixEvents = {'STARTFIX', 'ENDFIX'};
     if numel(mat.prm.msg.on.stm) < 3, mat.prm.msg.on.stm{3} = 'STIM ONSET'; end
     stmMsgs = {mat.prm.msg.on.stm{3}, mat.prm.msg.off.stm{1}};
@@ -45,7 +45,7 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
     [trlLimIdx, trlLimAbs, trlDur] = getTrlLims(mat, messages, sesLimIdx, eventLimClk);
     nTrl = size(trlLimIdx, 2);
 
-    %% Exclui os trials ruins
+    %% Exclui os trials não terminados (por pausa etc.)
     [badTrl, nTrl, ~] = delBadTrl(mat, messages, sesLimIdx, trlLimIdx, nTrl);
     trlLimIdx(:,badTrl) = [];
     trlLimAbs(:,badTrl) = [];
@@ -66,6 +66,15 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
     % 1o bloco, stimsQueue{mat.tkP.nTrials+1) é o 1o do 2o bloco etc.,
     % por mais que, e.g., o índice do 1o trial tenha sido 18.
     stimsQueue = reshape(mat.results.seenStimsQueue', 1, []);
+
+    logFilePath = fullfile(sesStr{1}, [mat.prm.textPreffix sesStr{2} mat.prm.textExtension]);
+    fileInfo = dir(logFilePath);
+    if ~isempty(fileInfo) && fileInfo.datenum < datenum(2026, 11, 5)
+        [singleSaccPM, ~, ~] = checkTrlValidity(logFilePath, mat.tkP.nBlocks, mat.tkP.nTrials);
+    else
+        singleSaccPM = ones(mat.tkP.nBlocks,mat.tkP.nTrials);
+    end
+    singleSaccPM = reshape(singleSaccPM', 1, []);
 
     % O limIdx é da forma: 
     % [início da fix; 
@@ -91,24 +100,26 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
         trlEyeData.coord = eyeData.coord(:, find(eyeData.time ==trlLimAbs(1,i), 1):find(eyeData.time ==trlLimAbs(2,i), 1)) - screenCenter;
         if isempty(trlEyeData.coord) || sum(isnan(trlEyeData.coord(:)))/numel(trlEyeData.coord(:)) > 1/3
             warning('Trial sem dados suficientes! (cf. foragingTrlProps)')
-            trlKeep = 0;
+            trlKeep = false;
         else
-            eyeMovs = microsacc_emd(trlEyeData, "fieldData", 'coord', "fieldPupil", 'pupil', "fieldFreq", 'fs', "dataUnits", 'pixel', ...
-                "findEvents", {'sac', 'fix', 'blk'}, "screenRes", screenRes, "screenDist", screenDist, "screenWidth", screenWidth, ...
-                "saveRawData", true, "saveFiltData", true);
+            eyeMovs = larsson_emd(trlEyeData, "fieldData", 'coord', "fieldPupil", 'pupil', "fieldFreq", 'fs', "dataUnits", 'pixel', ...
+                "findEvents", {'sac', 'fix', 'blk', 'pso'}, "screenRes", screenRes, "screenDist", screenDist, "screenWidth", screenWidth, ...
+                "saveRawData", false, "saveFiltData", true, 'saveAsSingle', true);
+            trl(i).eyeMovs = eyeMovs;
     
             % Um trial não é mantido se anteriormente não era bom (o que
             % acontece quando aborta o índice por excesso de repetições),
             % ou porque não foi registrado movimento ocular necessário
-            trlKeep = mat.results.trialOrder(2,t,b) && ~isempty(eyeMovs) && ~isempty(eyeMovs.fixations.lims) && ~isempty(eyeMovs.saccades.lims);
+            trlKeep = logical(mat.results.trialOrder(2,t,b) && ~isempty(eyeMovs) && ~isempty(eyeMovs.fixations.lims) && ~isempty(eyeMovs.saccades.lims));
+            if ~trlKeep
+                warning('Trial sem sacada ou muito repetido! (cf. foragingTrlProps)')
+            end
         end
 
         trl(i).probeSeen = mat.results.isSaccSeen(b,trl(i).trlIdx);
-        if expIdx ~= 2
-            trl(i).trlKeep = trlKeep && ~trl(i).probeSeen;
-        else
-            trl(i).trlKeep = trlKeep;
-        end
+        trl(i).trlKeep = logical(trlKeep && ~trl(i).probeSeen && singleSaccPM(i));
+
+        trl(i).subjNum = subj;
 
         % Só entro aqui se a probe não tiver sido vista
         if trl(i).trlKeep
@@ -117,7 +128,6 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
 %             currTrlAllIdx = trlLimIdx(1,i):trlLimIdx(2,i);
 
             %% Gerais
-            trl(i).subjNum = subj;
             trl(i).trlDur    = trlDur(i);
             trl(i).trlLimEvt = trlLimIdx(:,i); trl(i).trlLimClk = trlLimAbs(:,i);
 %             trl(i).trlLimTime= getPhaseTime(eyeData.time, trl(i).trlLimClk, trl(i).trlLimClk);
@@ -144,7 +154,7 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
             % stm: fixações em estímulo (i.e., ROI + presença de estímulo);
             % ROI: fixações nas regiões dos estímulos (não precisa haver estímulo)
             % fix: fixações individuais que constituem os ROIs
-            [trlKeep, perPhase, perROI, perStm, limsTime, hasRepetition] = getFixStmPhaseLims1(messages, eventLimClk, stmMsgs, eyeMovs, trl(i).trlLimEvt, trl(i).trlLimClk, mat.prm, modTimes);
+            [trlKeep, perPhase, perROI, perStm, limsTime, hasRepetition, mergeID] = getFixStmPhaseLims1(messages, eventLimClk, stmMsgs, eyeMovs, trl(i).trlLimEvt, trl(i).trlLimClk, mat.prm, modTimes);
 
             if trlKeep
                 trl(i).fixPerPhase = perPhase.fix;
@@ -165,17 +175,34 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
 %             trl(i).phaseLimsIdx = phaseLimsTime; trl(i).stmLimsIdx = stmLimsTime; trl(i).fixLimsIdx = fixLimsTime;
             
             trl(i).P3EarlyStop = mat.results.isP3earlyStop(b,trl(i).trlIdx);
+        else
+            if trl(i).probeSeen
+                warning('Trial com probe sacádica visitada (cf. foragingTrlProps)')
+            elseif ~singleSaccPM(i)
+                warning('Trial com muito movimento pós ruído rosa (cf. checkTrlValidity)')
+            end
         end
 
         feedback = mat.results.trialFeedback{b,t};
 
         hasProbeResp(i) = ismember(0, feedback(2,:));
-        trl(i).trlKeep = trlKeep && ~trl(i).probeSeen && hasProbeResp(i);
+        trl(i).trlKeep = logical(trl(i).trlKeep && trlKeep && ~trl(i).probeSeen && hasProbeResp(i));
         if trl(i).trlKeep
              % Será a primeira sacada após o fim da última fixação que 
              % ocorre na fase 3, podendo ocorrer antes ou depois do 
              % início do alvo
             P3SaccIdx    = find(limsTime.sacc(1,:) >= limsTime.fix(2, find(perPhase.fix(3,:), 1, 'last')), 1, 'first');
+
+            if isempty(P3SaccIdx)
+                warning('Trial sem sacada após ruído rosa! (cf. foragingTrlProps)')
+                trl(i).trlKeep = false;
+                continue
+            end
+
+            p2and3StmQ = stimsQueue{i}(3,:) <=3 & stimsQueue{i}(3,:) >=2; p4StmQ = find(stimsQueue{i}(3,:) == 4);
+            C = stimsQueue{i}(2,p2and3StmQ)';
+            auxAccum = accumarray(mergeID(:), C(:)); auxAccum(auxAccum <= eps) = []; noRepMergeID = unique(mergeID);
+            stimsQueue{i} = [stimsQueue{i}(1,noRepMergeID) stimsQueue{i}(1,p4StmQ); auxAccum' stimsQueue{i}(2,p4StmQ); stimsQueue{i}(3,noRepMergeID) stimsQueue{i}(3,p4StmQ)];
 
             repQueue = stimsQueue{i}(1,:);
             phaseRepQueue = stimsQueue{i}(3,:);
@@ -188,16 +215,18 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
             P3SaccAmp    = eyeMovs.saccades.amplitude(P3SaccIdx);
             P3SaccVPeak  = eyeMovs.saccades.v_peaks(P3SaccIdx);
 
-            if limsTime.phase(3,2) > P3SaccLims(1)
-                if limsTime.phase(3,2) > P3SaccLims(2)
-                    trl(i).trlKeep = 0;
-                    warning('Sacada terminando antes do ruído rosa!')
-                else
-                    trl(i).saccInterval = 0;
-                end
-            else
-                trl(i).saccInterval = limsTime.phase(3,2) - P3SaccLims(1);
-            end
+%             if limsTime.phase(3,2) > P3SaccLims(1)
+%                 if limsTime.phase(3,2) > P3SaccLims(2)
+%                     trl(i).trlKeep = false;
+%                     warning('Sacada terminando antes do ruído rosa!')
+%                 else
+%                     trl(i).saccInterval = 0;
+%                 end
+%             else
+%                 trl(i).saccInterval = limsTime.phase(3,2) - P3SaccLims(1);
+%             end
+            trl(i).saccInterval = limsTime.phase(3,2) - P3SaccLims(1);
+            trl(i).saccLims = P3SaccLims;
             trl(i).saccInterval1 = P3SaccLims(2) - limsTime.phase(3,2);
             trl(i).saccLatency = limsTime.phase(3,1) - P3SaccLims(1);
             trl(i).saccAmpDva  = P3SaccAmp;
@@ -290,7 +319,13 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
             trl(i).allHit        = feedback(3,:);
             
             trl(i).allProbesOrder = feedback(2,:);
-            
+        else
+            if ~hasProbeResp(i)
+                warning('Trial sem resposta sacádica! (cf. foragingTrlProps)')
+            end
+            if exist('limsTime','var')
+                trl(i).forHistFixDur = diff([limsTime.stm(:,1) limsTime.ROI(:, 2:end-1)])/mat.prm.fs;
+            end
         end
         if expIdx == 2 && t == mat.tkP.t1.tkP.nTrainTrials
             b = b+1;

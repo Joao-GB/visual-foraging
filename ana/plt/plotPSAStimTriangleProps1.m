@@ -77,7 +77,7 @@ eccRatio = max(PN, PS) ./ min(PN, PS);
 group1 = false(size(PN));
 group2 = false(size(PN));
 
-switch hypothesis
+switch hypothesis(1)
 
     case 0
         % Nenhum destaque específico
@@ -101,10 +101,21 @@ switch hypothesis
         %       theta > 160 deg
         % -------------------------------------------------------------
 
-        similarEcc = eccRatio <= 2;
+        if numel(hypothesis) == 2 && hypothesis(2) == -1
+            medSplit = median(theta);
+            group1 = theta < medSplit;
+            group2 = theta >= medSplit;
+        elseif numel(hypothesis) == 2 && hypothesis(2) == -2
+            edges = quantile(theta, [.25 .5 .75]);
+            group1 = theta < edges(1);
+            group2 = theta >= edges(3);
+        else
 
-        group1 = similarEcc & theta < 40;
-        group2 = similarEcc & theta > 140;
+            similarEcc = eccRatio <= 2;
+    
+            group1 = similarEcc & theta < 40;
+            group2 = similarEcc & theta > 140;
+        end
 
     case 2
         % -------------------------------------------------------------
@@ -139,7 +150,9 @@ switch hypothesis
         %       NS >= 5 dva
         % -------------------------------------------------------------
 
-        H3cut = 8;
+        if numel(hypothesis) == 1, H3cut = median(NS);
+        else, H3cut = hypothesis(2);
+        end
         group1 = NS < H3cut;
         group2 = NS >= H3cut;
 

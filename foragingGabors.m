@@ -93,7 +93,7 @@ function foragingGabors(nStims, nTrials, nBlocks, nMaxFix, nMinFix, options)
         subjNum = str2double(answer{1});
         sesNum  = str2double(answer{2});
         
-        if sesNum > 1 && sesNum - 25 ~= 0
+        if sesNum > 1 && sesNum - 50 ~= 0
             prevSes = sesNum - 1;
             auxPrev = sprintf('%02d_%02d', subjNum, prevSes);
             
@@ -1953,7 +1953,7 @@ function [tkP, tkS, results] = runForaging1(tkP, dpP, drP, txP, prm, debug, mode
             %% ix. Verifica se há alguma fixação de duração mínima em estímulo 
             %     numa janela pós-modificação
                         fixOnset = updateStimOffset; currIdx = [];
-                        initialIdx = 0; % Para rastrear o primeiro ROI fixado
+                        initialIdx = currStim; % Para rastrear o primeiro ROI fixado
 
                         if debug == 0 && mode >= 2, Eyelink('Message',prm.msg.on.PM); end
             
@@ -1986,10 +1986,6 @@ function [tkP, tkS, results] = runForaging1(tkP, dpP, drP, txP, prm, debug, mode
                                     if isempty(currIdx)
                                         if any(isCurrStim)
                                             currIdx = find(isCurrStim, 1);
-                                            % Guarda a primeira fixação
-                                            if initialIdx == 0
-                                                initialIdx = currIdx; 
-                                            end
                         
                                             fixOnset = tNow;
                                             if debug == 0 && mode >= 2

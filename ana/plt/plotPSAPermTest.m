@@ -1,7 +1,7 @@
 function p = plotPSAPermTest(T, permT, params, doPlot)
     p = (1 + sum(abs(permT) >= abs(T))) / (numel(permT) + 1);
     if doPlot
-        figure('Name', 'PSA permutation test', 'Color', 'w', 'Position', [100 100 1400 600]);
+        subplot(1,2,2);
         hold on;
         histogram(permT, 'Normalization', 'count', 'FaceColor', params.darkBlue, 'EdgeColor', 'w', 'FaceAlpha', 0.75);
         set(gca,'TickDir', 'out', 'Box', 'off','FontSize', 12);

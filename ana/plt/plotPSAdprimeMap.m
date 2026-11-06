@@ -2,10 +2,10 @@ function plotPSAdprimeMap(pPos, pFix, nPos, trl, ~, rotated)
     if nargin < 6, rotated = false; end
     
     % Parâmetros do Mapa de Calor
-    gridLim = 10;      % Limite do mapa em graus visuais (-12 a 12)
+    gridLim = 7.5;      % Limite do mapa em graus visuais
     gridRes = .5;     % Resolução do grid (tamanho do pixel em DVA)
-    radius  = 2.5;     % Raio da janela deslizante para agrupamento de trials
-    minTrials = 10;    % Mínimo de trials numa região para calcular o d' (evita ruído)
+    radius  = .5;     % Raio da janela deslizante para agrupamento de trials
+    minTrials = 20;    % Mínimo de trials numa região para calcular o d' (evita ruído)
     
     % 2. MAPA 1: Relativo à Posição Real do Alvo (probePos = 0,0)
     % Para este mapa, o alvo sacádico está SEMPRE em (0,0).

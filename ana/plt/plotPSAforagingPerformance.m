@@ -1,4 +1,4 @@
-function plotPSAforagingPerformance(trl, PSA, drP)
+function [correctFor] = plotPSAforagingPerformance(trl, PSA, drP)
     correctFor = logical(PSA.main.for.idx{1,1} + PSA.main.for.idx{2,2});
     incorrectFor = ~correctFor;
     cFtrl = trl(correctFor);

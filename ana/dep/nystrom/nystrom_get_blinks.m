@@ -32,6 +32,7 @@ function b = nystrom_get_blinks(data, pupil, vel, acc, options)
         options.accThr  {mustBeNumeric} = 100000;
         options.pupThr                  = -1;
         options.itvThr  {mustBeNumeric} = 10;
+        options.increaseBlk = true;
     end
     
     pos_thr = options.posThr; pup_thr = options.pupThr;
@@ -65,9 +66,11 @@ function b = nystrom_get_blinks(data, pupil, vel, acc, options)
     %     a atual piscada
     med_vel = median(vel);
     L = length(x);
-    for i = 1:length(b_on)
-        while b_on(i)  - 1 >= 1 && vel(b_on(i)  - 1) >= med_vel; b_on(i)  = b_on(i)  - 1; end
-        while b_off(i) + 1 <= L && vel(b_off(i) + 1) >= med_vel; b_off(i) = b_off(i) + 1; end
+    if options.increaseBlk
+        for i = 1:length(b_on)
+            while b_on(i)  - 1 >= 1 && vel(b_on(i)  - 1) >= med_vel; b_on(i)  = b_on(i)  - 1; end
+            while b_off(i) + 1 <= L && vel(b_off(i) + 1) >= med_vel; b_off(i) = b_off(i) + 1; end
+        end
     end
 
     % (b) Se b_off de uma piscada anterior cruzar b_on da piscada seguinte,

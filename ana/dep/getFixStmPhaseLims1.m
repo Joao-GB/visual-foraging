@@ -1,4 +1,4 @@
-function [trlKeep, perPhase, perROI, perStm, limsTime, hasRepetition] = getFixStmPhaseLims1(messages, eventLimClk, stmMsgs, eyeMovs, trlLimEvt, trlLimClk, prm, modTimes)
+function [trlKeep, perPhase, perROI, perStm, limsTime, hasRepetition, mergeID] = getFixStmPhaseLims1(messages, eventLimClk, stmMsgs, eyeMovs, trlLimEvt, trlLimClk, prm, modTimes)
 %     figure; plot(eyeMovs.data.filt_lin'); hold on; xline([phaseLimsTime(1,2); phaseLimsTime(2,2); phaseLimsTime(3,2); phaseLimsTime(4,2)], '-k', 'Linewidth', 1.5);
 %     keepTrl = 1; saccLimsTime = [];
     % Dados os eventos de um trial e a posição ocular durante esse período,
@@ -48,15 +48,6 @@ function [trlKeep, perPhase, perROI, perStm, limsTime, hasRepetition] = getFixSt
     stmLimsTime = stmLimsTime(:,~badStmIdx);
     oldStmLimsTime = stmLimsTime; %#ok<NASGU> 
     oldStmIdx   = oldStmIdx(~badStmIdx);
-    
-    
-
-    if diff(phaseLimsTime(3,:))/prm.fs < prm.minP3Dur/2
-        trlKeep = false;
-        perPhase = []; perROI = []; perStm = []; limsTime = []; hasRepetition = [];
-        warning('Fase 3 exibida curtíssima (cf. getFixStmPhaseLims1)')
-        return
-    end
 
     
     clear eventStartClk trlMsgs trlStmMsgsOn trlStmMsgsOff trlStmMsgsLimsEvt...
@@ -67,22 +58,29 @@ function [trlKeep, perPhase, perROI, perStm, limsTime, hasRepetition] = getFixSt
     % (4) Extrai relações entre fases, fixações, ROIs e stms
     fixLimsTime = eyeMovs.fixations.lims; 
     saccLimsTime = eyeMovs.saccades.lims;
-    [trlKeep, perPhase, perROI, perStm, ROILimsTime, stmLimsTime, oldROIIdx] = updatePers(fixLimsTime, stmLimsTime, phaseLimsTime, oldStmIdx, prm);
+    [trlKeep, perPhase, perROI, perStm, ROILimsTime, stmLimsTime, oldROIIdx, hasRep, mergeID] = updatePers(fixLimsTime, stmLimsTime, phaseLimsTime, oldStmIdx, prm);
 
     limsTime.fix   = fixLimsTime;
     limsTime.sacc  = saccLimsTime;
     limsTime.stm   = stmLimsTime;
     limsTime.ROI   = ROILimsTime;
     limsTime.phase = phaseLimsTime;
-    hasRepetition = [];
-    if ~trlKeep
-        warning('Trial ruim: alguma fase está sem fixação! (cf. updatePers)')
-        return; 
-    end
+    hasRepetition = hasRep;
+
+    % Removi pois isso será feito na rejeição de trials posteriormente
+%     if diff(phaseLimsTime(3,:))/prm.fs < prm.minP3Dur/2
+%         trlKeep = false;
+%         perPhase = []; perROI = []; perStm = [];
+%         warning('Fase 3 exibida curtíssima (cf. getFixStmPhaseLims1)')
+%         return
+%     end
+
+
+    if ~trlKeep, return; end
 
     %% Formato do trial típico: modTimes em 2, exatamente 1 em 3 (o último de 2), 
     % ao menos 1 em 4
-    hasRepetition = sum(perPhase.ROI(2,:)) > modTimes;
+    hasRepetition = hasRep | sum(perPhase.ROI(2,:)) > modTimes;
     badP2 = sum(perPhase.ROI(2,:)) < modTimes;
     badP3 = sum(perPhase.ROI(3,:)) ~= 1;
     badPM_1 = sum(~oldROIIdx & perPhase.ROI(4,:)) == 0;
@@ -90,7 +88,7 @@ function [trlKeep, perPhase, perROI, perStm, limsTime, hasRepetition] = getFixSt
     badPM_3 = any(sum(perROI.fix) > 1);
     
     if badP2 || badP3 || badPM_1 || badPM_2 || badPM_3
-        trlKeep = 0;
+        trlKeep = false;
         if badP2
             warning('Trial ruim: menos estímulos em P2 que esperado (cf. getFixStmPhaseLims1)')
         elseif badP3
@@ -107,15 +105,17 @@ function [trlKeep, perPhase, perROI, perStm, limsTime, hasRepetition] = getFixSt
 end
 
 
-function [trlKeep, perPhase, perROI, perStm, ROILimsTime, stmLimsTime, oldROIIdx] = updatePers(fixLimsTime, stmLimsTime, phaseLimsTime, oldStmIdx, prm)
+function [trlKeep, perPhase, perROI, perStm, ROILimsTime, stmLimsTime, oldROIIdx, hasRep, mergeID] = updatePers(fixLimsTime, stmLimsTime, phaseLimsTime, oldStmIdx, prm)
 % Agora retorna 
 %    perPhase: fix, ROI e stm;
 %    perROI  : fix e stm;
 %    perStm  : fix;
 % ROILimsTime e stmLimsTime com limites temporais;
 % oldROIIdx com apenas ROIs revisitados
+    hasRep = false;
 
     trlKeep = true;
+    mergeID = 1:numel(stmLimsTime);
     % Encontra todas as 
     %   (i) fixações que acontecem durante alguma fase;
     %  (ii) fixações que acontecem durantes algum stim;
@@ -123,12 +123,24 @@ function [trlKeep, perPhase, perROI, perStm, ROILimsTime, stmLimsTime, oldROIIdx
     nFix      = size(fixLimsTime, 2);
     nPhases   = size(phaseLimsTime,1);
     stmLimsTime = double(stmLimsTime);
-
-    %% --- Tratamento especial ao stim OLD da PM ---
-    % Se for muito curto e não abranger nenhum fixação, deve estar sobre
-    % uma sacada, logo quando o sujeito estava tirando os olhos do estímulo
+    %% --- Tratamento especial aos stims OLD ---
     aux1StmLimsTime = stmLimsTime;
     aux1StmPerPhase = aux1StmLimsTime(1,:) < phaseLimsTime(:,2) & aux1StmLimsTime(2,:) > phaseLimsTime(:,1);
+    %% (1) das P2 e P3
+    % Se disserem respeito a uma mesma fixação, funde os stims
+    p2or3Stm = logical(sum(aux1StmPerPhase(2:3,:)));
+    [auxP2or3StmLimsTime, mergeID] = merge_linked_events([stmLimsTime(:, p2or3Stm); oldStmIdx(p2or3Stm)], fixLimsTime(:, p2or3Stm));
+    stmLimsTime = [auxP2or3StmLimsTime(1:2,:) aux1StmLimsTime(:,~p2or3Stm)];
+    oldStmIdx = [auxP2or3StmLimsTime(3,:) oldStmIdx(~p2or3Stm)];
+%     mergeID = [mergeID ((1:numel(find(~p2or3Stm)))+mergeID(end))];
+
+    aux1StmPerPhase = stmLimsTime(1,:) < phaseLimsTime(:,2) & stmLimsTime(2,:) > phaseLimsTime(:,1);
+
+
+
+    %% (2) da PM
+    % Se for muito curto e não abranger nenhum fixação, deve estar sobre
+    % uma sacada, logo quando o sujeito estava tirando os olhos do estímulo
     aux1Old = find(aux1StmPerPhase(4,:) & oldStmIdx, 1, 'first');
     
     if ~isempty(aux1Old)
@@ -138,7 +150,7 @@ function [trlKeep, perPhase, perROI, perStm, ROILimsTime, stmLimsTime, oldROIIdx
             oldStmIdx(aux1Old)   = [];
         end
     end
-    clear aux1StmLimsTime aux1StmPerPhase aux1Old
+%     clear aux1StmLimsTime aux1StmPerPhase aux1Old
     %% ---                  ---                  ---
 
     auxStmLimsTime = stmLimsTime;
@@ -161,8 +173,6 @@ function [trlKeep, perPhase, perROI, perStm, ROILimsTime, stmLimsTime, oldROIIdx
         if sum(auxStmPerPhase(3,:)) == 0
             warning('Trial ruim: fase 3 possivelmente curta, sem estímulo ou fixação ! (cf. updatePers)')
             trlKeep = false;
-            perROI = []; perStm = []; ROILimsTime = []; oldROIIdx = [];
-            return
         else
             warning('Trial duvidoso: estímulo ocorrendo em duas fases que não 2 e 3 (cf. updatePers)')
         end
@@ -182,11 +192,6 @@ function [trlKeep, perPhase, perROI, perStm, ROILimsTime, stmLimsTime, oldROIIdx
         end
     end
 
-    if ~trlKeep
-        perROI = []; perStm = []; ROILimsTime = []; oldROIIdx = [];
-        return
-    end
-
     %% ROI
         % O stmLimsTime atual mistura ROI e stm. Para virar puramente ROI, precisa
         % excluir o primeiro stm da P4 caso ele seja repetido (não será revisita 
@@ -196,11 +201,26 @@ function [trlKeep, perPhase, perROI, perStm, ROILimsTime, stmLimsTime, oldROIIdx
     auxIdx = find(auxStmPerPhase(end,:), 1); auxOldStm = oldStmIdx(auxIdx);
     
     if auxOldStm
+        %% MAS se for a única fixação da fase 4, quer dizer que houve revisita ou a pessoa não mexeu o olho...
+        % As etapas anteriores deveriam remover isso, mas parece que nem
+        % sempre, então aqui entra um procedimento de correção
+        if sum(auxStmPerPhase(end,:)) == 1
+            warning('Trial ruim: parece haver repetição! (cf. updatePers)')
+            trlKeep = false;
+            hasRep = 1;
+        end
         ROILimsTime = [auxStmLimsTime(:,1:auxIdx-2) [auxStmLimsTime(1,auxIdx-1); auxStmLimsTime(2,auxIdx)] auxStmLimsTime(:,auxIdx+1:end)];
         oldStmIdx(auxIdx) = [];
     else
         ROILimsTime = auxStmLimsTime;
     end
+
+    if ~trlKeep
+        perROI = []; perStm = []; oldROIIdx = [];
+        return
+    end
+
+
     oldROIIdx = oldStmIdx;
     clear auxStmPerPhase auxIdx auxOldStm oldStmIdx
     nROIs = size(ROILimsTime,2);
@@ -218,6 +238,6 @@ function [trlKeep, perPhase, perROI, perStm, ROILimsTime, stmLimsTime, oldROIIdx
     perROI.stm = stmLimsTime(1,:) < ROILimsTime(2,:)' & stmLimsTime(2,:) > ROILimsTime(1,:)';
 
     %% Phase (II)
-    perPhase.stm = stmLimsTime(1,:) <= phaseLimsTime(:,2) & stmLimsTime(2,:) >= phaseLimsTime(:,1);
+    perPhase.stm = stmLimsTime(1,:) < phaseLimsTime(:,2) & stmLimsTime(2,:) > phaseLimsTime(:,1);
     perPhase.ROI = ROILimsTime(1,:) <= phaseLimsTime(:,2) & ROILimsTime(2,:) >= phaseLimsTime(:,1);
 end

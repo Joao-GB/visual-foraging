@@ -9,13 +9,15 @@ function [pPSA] = foragingAnalysis(allSubj, searchFolder, nPerm)
     end
     allTrlProps = struct([]);
     allTrlProbes = struct([]);
+    allGoodTrl = logical([]);
     for subj = allSubj
-       [subjTrlProps, mat, subjTrlProbes] = foragingSubjAnalysis(subj, [], searchFolder, 1, 0);
-       allTrlProps = [allTrlProps subjTrlProps]; %#ok<AGROW> 
-       allTrlProbes = [allTrlProbes subjTrlProbes]; %#ok<AGROW> 
+       [subjTrlProps, subjGoodTrl, mat, subjTrlProbes] = foragingSubjAnalysis(subj, [], searchFolder, 1, 0);
+       allTrlProps = [allTrlProps subjTrlProps]; %#ok<*AGROW> 
+       allTrlProbes = [allTrlProbes subjTrlProbes];
+       allGoodTrl = [allGoodTrl subjGoodTrl];
     end
 
-    clear currFolder parentFolder searchFolder subjTrlProps
+    clear currFolder parentFolder searchFolder subjTrlProps subjTrlProbes subj subjGoodTrl
 
     % A ideia básica: 
     % - Cada trial meu é uma unidade experimental para comparar as condições
@@ -47,8 +49,8 @@ function [pPSA] = foragingAnalysis(allSubj, searchFolder, nPerm)
 
     nSubj = numel(allSubj);
     
-    % 1. Efeito pré-sacádico principal
-    [pPSA, TPSA, permTPSA] = permAnalysisPSA(allTrlProps, allSubj, nPerm, params);
+    %% 1. Efeito pré-sacádico principal
+    [pPSA, TPSA, permTPSA] = permAnalysisPSA(allTrlProps(allGoodTrl), allSubj, nPerm, params);
     
     % 1.a) PSA restrito a distâncias específicas
     %% Veja que talvez faça mais sentido analisar efeito da excentricidade apenas sobre o não sacádico
@@ -60,7 +62,7 @@ function [pPSA] = foragingAnalysis(allSubj, searchFolder, nPerm)
         factor2dist{subj} = [closeTrl'; farTrl'];
     end
 
-    [dPSAdist, pPSAdist, TPSAdist, permTPSAdist]  = perANOVA_PSA_2byK(allTrlProps, factor2dist, allSubj, nPerm, nLevelDist);
+    [dPSAdist, pPSAdist, TPSAdist, permTPSAdist]  = perANOVA_PSA_2byK(allTrlProps(allGoodTrl), factor2dist, allSubj, nPerm, nLevelDist);
             % Usar algo como 
         %             [closeTrl, farTrl] = plotPSAStimTriangleProps1(allTrlProbes(1).pre.pos, allTrlProbes(1).sacc.pos, allTrlProbes(1).nSacc.pos, mat.drP, 1,0);
         %             plotPSAmain(allTrlProps(closeTrl), mat.drP);
@@ -73,7 +75,7 @@ function [pPSA] = foragingAnalysis(allSubj, searchFolder, nPerm)
     % fatores não interferem no desepenho. Seriam 3 fatores (2x2x2): condição 
     % probe sacc ou não-sacc, categoria do pré-probe e categoria do probe. 
     % Então divide por 4 o número de trials para cada sujeito
-    catMask = calcPSAcat([allTrlProps.preProbeCat], [allTrlProps.probeCat], [allTrlProps.probeHit], [allTrlProps.nSaccProbeHit]); 
+    catMask = calcPSAcat([allTrlProps(allGoodTrl).preProbeCat], [allTrlProps(allGoodTrl).probeCat], [allTrlProps(allGoodTrl).probeHit], [allTrlProps(allGoodTrl).nSaccProbeHit]); 
 %     squeeze([catMask(1,1,:)+catMask(1,2,:);catMask(2,1,:)+catMask(2,2,:)]);
 %     catMask = [allTrlProps.preProbeCat];
 %     catMask = [catMask; ~catMask];
@@ -86,7 +88,9 @@ function [pPSA] = foragingAnalysis(allSubj, searchFolder, nPerm)
         for r=1:nCondCatPreProbe
             for c=1:nCondCatProbe
             subjTrlProps = allTrlProps([allTrlProps.subjNum]' == subj & squeeze(catMask(r,c,:)));
-            [main, ~] = getPSAeffect(subjTrlProps, 0);
+            subjGoodTrl = allGoodTrl([allTrlProps.subjNum]' == subj & squeeze(catMask(r,c,:)));
+
+            [main, ~] = getPSAeffect(subjTrlProps(subjGoodTrl), 0);
             accPerCond(i,r,c,:) = [main.sacc.table(c,c)/sum(main.sacc.table(c,:)), main.nSacc.table(c,c)/sum(main.nSacc.table(c,:))];
             end
         end
@@ -107,13 +111,14 @@ function [pPSA] = foragingAnalysis(allSubj, searchFolder, nPerm)
     permTcatMainSac = zeros(1,nPerm);
     for b = 1:nPerm
         permAccPerCond = zeros(nSubj,nCondCatPreProbe,nCondCatProbe,nCondSacc);
-        permAllTrlProps = foragingPSApermute(allTrlProps);
+        permAllTrlProps = foragingPSApermute(allTrlProps(allGoodTrl));
         for i = 1:nSubj
             subj = allSubj(i);
             for r=1:nCondCatPreProbe
                 for c=1:nCondCatProbe
                 subjTrlProps = allTrlProps([allTrlProps.subjNum]' == subj & squeeze(catMask(r,c,:)));
-                [main, ~] = getPSAeffect(subjTrlProps, 0);
+                subjGoodTrl =  allGoodTrl([allTrlProps.subjNum]' == subj & squeeze(catMask(r,c,:)));
+                [main, ~] = getPSAeffect(subjTrlProps(subjGoodTrl), 0);
                 accPerCond(i,r,c,:) = [main.sacc.table(c,c)/sum(main.sacc.table(c,:)), main.nSacc.table(c,c)/sum(main.nSacc.table(c,:))];
                 end
             end
@@ -137,10 +142,11 @@ function [pPSA] = foragingAnalysis(allSubj, searchFolder, nPerm)
     for i=1:nSubj
         subj = allSubj(i);
         subjTrlProps = allTrlProps([allTrlProps.subjNum] == subj);
-        forProbeHitTrl = [subjTrlProps.forProbeHit] == 1;
+        subjGoodTrl = allGoodTrl([allTrlProps.subjNum] == subj);
+        forProbeHitTrl = [subjTrlProps(subjGoodTrl).forProbeHit] == 1;
         factor2forPerf{i} = [forProbeHitTrl; ~forProbeHitTrl];
     end
-    [dPSAforPerf, pPSAforPerf, TPSAforPerf, permTPSAforPerf]  = perANOVA_PSA_2byK(allTrlProps, factor2forPerf, allSubj, nPerm, nLevelForPerf);
+    [dPSAforPerf, pPSAforPerf, TPSAforPerf, permTPSAforPerf]  = perANOVA_PSA_2byK(allTrlProps(allGoodTrl), factor2forPerf, allSubj, nPerm, nLevelForPerf);
 
     %% 4. Efeito do tamanho do histórico no desempenho PSA
     % Como pode ir de 2 a 6, ambos inclusos, são 5 categorias diferentes, e
@@ -149,12 +155,13 @@ function [pPSA] = foragingAnalysis(allSubj, searchFolder, nPerm)
     for i=1:nSubj
         subj = allSubj(i);
         subjTrlProps = allTrlProps([allTrlProps.subjNum] == subj);
-        factor2forHistLen{i} = false(nLevelForHistLen, numel(subjTrlProps));
+        subjGoodTrl = allGoodTrl([allTrlProps.subjNum] == subj);
+        factor2forHistLen{i} = false(nLevelForHistLen, numel(subjTrlProps(subjGoodTrl)));
         for j=1:nLevelForHistLen
-            factor2forHistLen{i}(j,:) = [subjTrlProps.forHistLen] == j+1;
+            factor2forHistLen{i}(j,:) = [subjTrlProps(subjGoodTrl).forHistLen] == j+1;
         end
     end
-    [dPSAforHistLen, pPSAforHistLen, TPSAforHistLen, permTPSAforHistLen]  = perANOVA_PSA_2byK(allTrlProps, factor2forHistLen, allSubj, nPerm, nLevelForHistLen);
+    [dPSAforHistLen, pPSAforHistLen, TPSAforHistLen, permTPSAforHistLen]  = perANOVA_PSA_2byK(allTrlProps(allGoodTrl), factor2forHistLen, allSubj, nPerm, nLevelForHistLen);
 
     %% 5.a) Efeito da duração do ruído rosa no desempenho PSA
     % Talvez dividir em sacada iniciada durante (i.e., menos de 83 ms) e
@@ -163,11 +170,12 @@ function [pPSA] = foragingAnalysis(allSubj, searchFolder, nPerm)
     for i=1:nSubj
         subj = allSubj(i);
         subjTrlProps = allTrlProps([allTrlProps.subjNum] == subj);
-        pinkDurMask = plotPSApinkDur(subjTrlProps, mat, [], []);
+        subjGoodTrl = allGoodTrl([allTrlProps.subjNum] == subj);
+        pinkDurMask = plotPSApinkDur(subjTrlProps(subjGoodTrl), mat, [], []);
         factor2pinkDur{i} = pinkDurMask;
     end
     nLevelPinkDur = size(pinkDurMask,1);
-    [dPSApinkDur, pPSApinkDur, TPSApinkDur, permTPSApinkDur]  = perANOVA_PSA_2byK(allTrlProps, factor2pinkDur, allSubj, nPerm, nLevelPinkDur);
+    [dPSApinkDur, pPSApinkDur, TPSApinkDur, permTPSApinkDur]  = perANOVA_PSA_2byK(allTrlProps(allGoodTrl), factor2pinkDur, allSubj, nPerm, nLevelPinkDur);
 
 
 

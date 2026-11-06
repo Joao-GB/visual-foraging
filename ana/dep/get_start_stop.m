@@ -1,6 +1,7 @@
 function [start, stop] = get_start_stop(bol)
 % Encontra em um booleano onde começa e onde termina cada intervalo de 1s
  
+    if isempty(bol), start = []; stop = []; return; end
     % Se for vetor de índices em vez de booleano, é convertido
     if ~islogical(bol)
         aux = false(1, max(bol)); aux(bol) = true;

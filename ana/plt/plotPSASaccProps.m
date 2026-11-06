@@ -24,6 +24,9 @@ function plotPSASaccProps(preProbePos, probePos, preProbePosFix, probePosFix, dr
     nexttile;
     numBins = 20;
     binEdges = getCardinalCenteredEdges(numBins);
+
+    actualSaccAngle = mod(actualSaccAngle - binEdges(1), 2*pi) ...
+                  + binEdges(1);
     
     polarhistogram(actualSaccAngle, binEdges, 'FaceColor', colorPostFix, 'EdgeColor', 'w', 'FaceAlpha', 0.7);
     title('Direção das sacadas');
@@ -67,11 +70,14 @@ function plotPSASaccProps(preProbePos, probePos, preProbePosFix, probePosFix, dr
 end
 
 function edges = getCardinalCenteredEdges(numBins)
-    % O número de bins deve ser múltiplo de 4
-    
+    % Number of bins must be a multiple of 4
+    assert(mod(numBins, 4) == 0, 'numBins must be a multiple of 4.');
+
     binWidthDeg = 360 / numBins;
     halfBinDeg  = binWidthDeg / 2;
-    
-    edgesDeg = -halfBinDeg : binWidthDeg : (360 - halfBinDeg);
+
+    % Cardinal-centered bins spanning one full revolution
+    edgesDeg = (-180 + halfBinDeg) : binWidthDeg : (180 + halfBinDeg);
+
     edges = deg2rad(edgesDeg);
 end
