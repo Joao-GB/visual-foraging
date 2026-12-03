@@ -3,24 +3,49 @@ function scatterHistDiag(x, y, options)
     % mostrando a distribuição das diferenças y - x no canto superior direito
     arguments
         x; y;
+        options.mat                                  = [];
+        options.ax                                   = [];
         options.histOrDensity        {mustBeText}    = 'hist';
         options.binsOrKernel         {mustBeNumeric} = 25;
         options.xlabel               {mustBeText}    = 'Variable X';
         options.ylabel               {mustBeText}    = 'Variable Y';
+        options.fontSize1            {mustBeNumeric} = 9;
+        options.fontSize2            {mustBeNumeric} = 7.5;
+        options.tickDist                             = 2.2;
         options.title                {mustBeText}    = '';
+        options.histTickLabelRotation{mustBeNumeric} = 0;
         options.histScale            {mustBeNumeric} = 0.25;  % Altura do histograma em relação ao pedaço do eixo
-                                                                % por conta do scatter 
+                                                                % por conta do scatter
+        options.histLineWidthScale   {mustBeNumeric} = 1;
+        options.histTicksSpacing                     = [];
+        options.histShadeAlpha       {mustBeNumeric} = 0.5;
         options.showProjectionLines                  = false; % Desenha linhas paralelas partindo do histograma, 
                                                                 % para ver se os bins e pontos estão alinhados
+        options.showProjectionShade  {mustBeNumeric} = [];
     end
     x = x(:); y = y(:);
-    figure('Color', 'w');
-    ax = axes;
+    if isempty(options.ax)
+        figure('Color', 'w');
+        ax = axes;
+    else
+        ax = options.ax;
+    end
     hold(ax, 'on');
+
+    if isempty(options.mat)
+        scatterCol = [0.1, 0.2, 0.5];
+        shadeCol   = [0.6, 0.6, 0.6];
+        lineCol    = [0.85, 0.2, 0.2];
+    else
+        scatterCol = options.mat.drP.blue;
+        shadeCol   = repmat(options.mat.drP.whiteGrey, [1 3]);
+        lineCol    = repmat(options.mat.drP.black, [1 3]);
+    end
+
     % 1. Main Scatter Plot
-    scatter(ax, x, y, 25, 'filled', ...
-        'MarkerFaceColor', [0.1, 0.2, 0.5], ...
-        'MarkerFaceAlpha', 0.5, ...
+    hScatter = scatter(ax, x, y, 25*options.histLineWidthScale, 'filled', ...
+        'MarkerFaceColor', scatterCol, ...
+        'MarkerFaceAlpha', 0.4, ...
         'MarkerEdgeColor', 'none');
     % Axis boundaries & Equality Line (y = x)
     allVals  = [x; y];
@@ -33,7 +58,7 @@ function scatterHistDiag(x, y, options)
     xlim(ax, plotLims);
     ylim(ax, plotLims);
     % Draw y = x reference line
-    plot(ax, plotLims, plotLims, 'k--', 'LineWidth', 1.2);
+    plot(ax, plotLims, plotLims, 'k--', 'LineWidth', 1.2 * options.histLineWidthScale);
     % 2. Compute Differences (Y - X) in data units
     diffs = y - x;
     
@@ -79,10 +104,10 @@ function scatterHistDiag(x, y, options)
                     [0.5, 0.5, 0.5], 'FaceAlpha', 0.7, 'EdgeColor', [0.2 0.2 0.2]);
             end
             % Optional: Draw guide lines parallel to y = x from bin boundaries into scatter plot
-            if options.showProjectionLines
+            if islogical(options.showProjectionLines) && any(options.showProjectionLines)
                 lineStart = p1 - maxHistHeight * 20 * u_diag;
-                plot(ax, [p1(1), lineStart(1)], [p1(2), lineStart(2)], '-', 'Color', [0.7 0.7 0], 'LineWidth', 1);
-                plot(ax, [p2(1), lineStart(1)], [p2(2), lineStart(2)], '-', 'Color', [0 0.7 0.7]);
+                plot(ax, [p1(1), lineStart(1)], [p1(2), lineStart(2)], '-', 'Color', [0.7 0.7 0], 'LineWidth', 1*options.histLineWidthScale);
+                plot(ax, [p2(1), lineStart(1)], [p2(2), lineStart(2)], '-', 'Color', [0 0.7 0.7], 'LineWidth', .5*options.histLineWidthScale);
             end
         end
         diffMin = binEdges(1);
@@ -126,30 +151,61 @@ function scatterHistDiag(x, y, options)
     % 4. Add Baseline Axis Line
     baseStart = cornerOrigin + d_min*u_ortho;
     baseEnd   = cornerOrigin + d_max*u_ortho;
-    plot(ax, [baseStart(1), baseEnd(1)], [baseStart(2), baseEnd(2)], 'k-', 'LineWidth', 1.2);
+    plot(ax, [baseStart(1), baseEnd(1)], [baseStart(2), baseEnd(2)], 'k-', 'LineWidth', 1.2*options.histLineWidthScale);
+
+    if isnumeric(options.showProjectionLines) && ~isempty(options.showProjectionLines)
+        for val = options.showProjectionLines(:).'
+            pBase     = cornerOrigin + (val / sqrt(2)) * u_ortho;
+            lineStart = pBase - valRange * sqrt(2) * u_diag; % Extends across the entire scatter area
+            plot(ax, [pBase(1), lineStart(1)], [pBase(2), lineStart(2)], '-', ...
+                'Color', lineCol, 'LineWidth', .6*options.histLineWidthScale);
+        end
+    end
+
+    % Draw shaded regions between [start, end] diagonal difference intervals (Nx2)
+    if ~isempty(options.showProjectionShade)
+        spanDiag = (valRange*1.3) * sqrt(2);
+        for r = 1:size(options.showProjectionShade, 1)
+            vStart = options.showProjectionShade(r, 1);
+            vEnd   = options.showProjectionShade(r, 2);
+
+            p1 = cornerOrigin + (vStart / sqrt(2)) * u_ortho;
+            p2 = cornerOrigin + (vEnd   / sqrt(2)) * u_ortho;
+            p3 = p2 - spanDiag * u_diag;
+            p4 = p1 - spanDiag * u_diag;
+
+            hShade = patch(ax, [p1(1) p2(1) p3(1) p4(1)], [p1(2) p2(2) p3(2) p4(2)], ...
+                shadeCol, 'FaceAlpha', options.histShadeAlpha, 'EdgeColor', 'none');
+            uistack(hShade, 'bottom');
+        end
+%         uistack(hScatter, 'bottom');
+    end
 
     % --- 5. Adaptive Ticks and Tick Labels along Orthogonal Baseline ---
     % Adaptive tick spacing targeting 5 to 8 clean tick intervals
     rawRange = diffMax - diffMin;
     if rawRange > 0
-        rawStep = rawRange / 6;
-        magnitude = 10^floor(log10(rawStep));
-        residual  = rawStep / magnitude;
-        if residual < 1.5
-            niceStep = 1 * magnitude;
-        elseif residual < 3.5
-            niceStep = 2 * magnitude;
-        elseif residual < 7.5
-            niceStep = 5 * magnitude;
+        if isempty(options.histTicksSpacing)
+            rawStep = rawRange / 6;
+            magnitude = 10^floor(log10(rawStep));
+            residual  = rawStep / magnitude;
+            if residual < 1.5
+                niceStep = 1 * magnitude;
+            elseif residual < 3.5
+                niceStep = 2 * magnitude;
+            elseif residual < 7.5
+                niceStep = 5 * magnitude;
+            else
+                niceStep = 10 * magnitude;
+            end
         else
-            niceStep = 10 * magnitude;
+            niceStep = options.histTicksSpacing;
         end
-        
         firstTick = ceil(diffMin / niceStep) * niceStep;
         lastTick  = floor(diffMax / niceStep) * niceStep;
         tickVals  = firstTick : niceStep : lastTick;
         
-        tickLen = valRange * 0.012; % Tick mark length in spatial units
+        tickLen = valRange * 0.05; % Tick mark length in spatial units
         
         for k = 1:length(tickVals)
             tVal = tickVals(k);
@@ -161,9 +217,9 @@ function scatterHistDiag(x, y, options)
             plot(ax, [pBase(1), pTickEnd(1)], [pBase(2), pTickEnd(2)], 'k-', 'LineWidth', 1);
             
             % Position tick text label slightly beyond tick mark
-            pText = pBase - (tickLen * 2.2) * u_diag;
+            pText = pBase - (tickLen * options.tickDist) * u_diag;
             text(ax, pText(1), pText(2), sprintf('%g', tVal), ...
-                'FontSize', 7.5, ...
+                'FontSize', options.fontSize2, 'Rotation', options.histTickLabelRotation, ...
                 'HorizontalAlignment', 'center', ...
                 'VerticalAlignment', 'middle');
         end
@@ -173,7 +229,7 @@ function scatterHistDiag(x, y, options)
     xlabel(ax, options.xlabel);
     ylabel(ax, options.ylabel);
     if ~isempty(options.title), title(ax, options.title); end
-    set(ax, 'TickDir', 'out', 'Box', 'off', 'FontSize', 9);
+    set(ax, 'TickDir', 'out', 'Box', 'off', 'FontSize', options.fontSize1);
     grid(ax, 'on');
     hold(ax, 'off');
 end

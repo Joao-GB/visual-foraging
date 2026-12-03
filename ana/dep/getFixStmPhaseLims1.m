@@ -129,7 +129,7 @@ function [trlKeep, perPhase, perROI, perStm, ROILimsTime, stmLimsTime, oldROIIdx
     %% (1) das P2 e P3
     % Se disserem respeito a uma mesma fixação, funde os stims
     p2or3Stm = logical(sum(aux1StmPerPhase(2:3,:)));
-    [auxP2or3StmLimsTime, mergeID] = merge_linked_events([stmLimsTime(:, p2or3Stm); oldStmIdx(p2or3Stm)], fixLimsTime(:, p2or3Stm));
+    [auxP2or3StmLimsTime, mergeID] = merge_linked_events([stmLimsTime(:, p2or3Stm); oldStmIdx(p2or3Stm)], fixLimsTime);
     stmLimsTime = [auxP2or3StmLimsTime(1:2,:) aux1StmLimsTime(:,~p2or3Stm)];
     oldStmIdx = [auxP2or3StmLimsTime(3,:) oldStmIdx(~p2or3Stm)];
 %     mergeID = [mergeID ((1:numel(find(~p2or3Stm)))+mergeID(end))];

@@ -42,12 +42,14 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
     end
 
     %% Encontra limites dos trials
-    [trlLimIdx, trlLimAbs, trlDur] = getTrlLims(mat, messages, sesLimIdx, eventLimClk);
+    [trlLimIdx, trlLimAbs, trlPMEnd, trlDur] = getTrlLims(mat, messages, sesLimIdx, eventLimClk);
+    sumToP4End = round(.5*mat.prm.fs);
     nTrl = size(trlLimIdx, 2);
 
     %% Exclui os trials não terminados (por pausa etc.)
     [badTrl, nTrl, ~] = delBadTrl(mat, messages, sesLimIdx, trlLimIdx, nTrl);
     trlLimIdx(:,badTrl) = [];
+    trlPMEnd(badTrl) = [];
     trlLimAbs(:,badTrl) = [];
     trlDur(badTrl) = [];
 
@@ -67,13 +69,9 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
     % por mais que, e.g., o índice do 1o trial tenha sido 18.
     stimsQueue = reshape(mat.results.seenStimsQueue', 1, []);
 
-    logFilePath = fullfile(sesStr{1}, [mat.prm.textPreffix sesStr{2} mat.prm.textExtension]);
-    fileInfo = dir(logFilePath);
-    if ~isempty(fileInfo) && fileInfo.datenum < datenum(2026, 11, 5)
-        [singleSaccPM, ~, ~] = checkTrlValidity(logFilePath, mat.tkP.nBlocks, mat.tkP.nTrials);
-    else
-        singleSaccPM = ones(mat.tkP.nBlocks,mat.tkP.nTrials);
-    end
+    logFilePath = foragingFindFiles(sesStr{1}, sesStr(2), {mat.prm.textExtension});
+%     logFilePath = fullfile(sesStr{1}, [mat.prm.textPreffix sesStr{2} mat.prm.textExtension]);
+    [singleSaccPM, ~, ~] = checkTrlValidity(logFilePath{1}, mat.tkP.nBlocks, mat.tkP.nTrials);
     singleSaccPM = reshape(singleSaccPM', 1, []);
 
     % O limIdx é da forma: 
@@ -97,7 +95,7 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
 
         % Extrai a atividade de movimento ocular
         trlEyeData = eyeData;
-        trlEyeData.coord = eyeData.coord(:, find(eyeData.time ==trlLimAbs(1,i), 1):find(eyeData.time ==trlLimAbs(2,i), 1)) - screenCenter;
+        trlEyeData.coord = eyeData.coord(:, find(eyeData.time ==trlLimAbs(1,i), 1):find(eyeData.time ==(eventLimClk(1, trlPMEnd(i))+sumToP4End), 1)) - screenCenter;
         if isempty(trlEyeData.coord) || sum(isnan(trlEyeData.coord(:)))/numel(trlEyeData.coord(:)) > 1/3
             warning('Trial sem dados suficientes! (cf. foragingTrlProps)')
             trlKeep = false;
@@ -176,10 +174,10 @@ function [trl, eyeData, eventLimClk] = foragingTrlProps(mat, edf, sesStr, subj, 
             
             trl(i).P3EarlyStop = mat.results.isP3earlyStop(b,trl(i).trlIdx);
         else
-            if trl(i).probeSeen
-                warning('Trial com probe sacádica visitada (cf. foragingTrlProps)')
-            elseif ~singleSaccPM(i)
+            if ~singleSaccPM(i)
                 warning('Trial com muito movimento pós ruído rosa (cf. checkTrlValidity)')
+            elseif trl(i).probeSeen
+                warning('Trial com probe sacádica visitada (cf. foragingTrlProps)')
             end
         end
 

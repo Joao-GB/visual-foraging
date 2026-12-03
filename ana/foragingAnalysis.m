@@ -50,7 +50,7 @@ function [pPSA] = foragingAnalysis(allSubj, searchFolder, nPerm)
     nSubj = numel(allSubj);
     
     %% 1. Efeito pré-sacádico principal
-    [pPSA, TPSA, permTPSA] = permAnalysisPSA(allTrlProps(allGoodTrl), allSubj, nPerm, params);
+    [pPSA, TPSA, permTPSA] = plotForagingFig3Main(allTrlProps, allGoodTrl, allTrlProbes, mat, allSubj, nPerm);
     
     % 1.a) PSA restrito a distâncias específicas
     %% Veja que talvez faça mais sentido analisar efeito da excentricidade apenas sobre o não sacádico

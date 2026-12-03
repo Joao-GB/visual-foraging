@@ -44,8 +44,8 @@ all_ev_types = {'blinks', 'fixations', 'pursuits', 'saccades', 'psos'};
     o_SG        = 2;                           % Ordem do filtro SG
 
     % (b) Limiares que definem ruído
-    vel_thr     = 20000;                       % Limiar de velocidade, em dva/s
-    acc_thr     = 200000;                      % Limiar de aceleração, em dva/s^2
+    vel_thr     = 1000;                       % Limiar de velocidade, em dva/s
+    acc_thr     = 100000;                      % Limiar de aceleração, em dva/s^2
     pos_thr      = 30;                         % Limiar de posição, em dva
     pup_thr     = 0;                           % Limiar de tamanho de pupila
 

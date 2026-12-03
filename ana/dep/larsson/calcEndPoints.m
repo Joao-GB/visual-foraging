@@ -33,15 +33,18 @@ while saccade == 1
     DY = diff(pos(:,2));
     % use the change in position to generate an angle at each point
     Angle = atan2d(DY,DX)+180;
-    % calculat ethe velocity at each point
+    % calculate the velocity at each point
+%     vel = sqrt(diff(pos(:,1)).^2+diff(pos(:,2)).^2).*fs;
+    vel = vecnorm(vel, 2, 2);
+    minVelThresh = 15;
     
     [peakVel,peak] = max(vel);
-    if peakVel<30
+    if peakVel<minVelThresh
         saccade = 0;
         continue
     end
     % the velThresh is the greater of 30deg/s or 1/5 of the peakVel
-    velThresh = max(peakVel*.2,30);
+    velThresh = max(peakVel*.2,minVelThresh);
 
     prePeakMargin  = round(0.008 * fs);
     postPeakMargin = round(0.020 * fs);
@@ -88,7 +91,7 @@ while saccade == 1
     %for one samples. Find the last time that this happens (closest to the
     %peak)
     
-    consecutiveDuration = 0.006; % seconds
+    consecutiveDuration = 0.003; % seconds
     nConsecutive = max(1, round(consecutiveDuration * fs));
     consecutivePattern = ones(1, nConsecutive);
 
@@ -99,7 +102,7 @@ while saccade == 1
         %calculate startpoint, either above the threshold for 6 ms, or
         %above 3 times the threshold once
         singleMainDirStart = NaN;
-%         singleMainDirStart = max([find(AngleStart>(3*MainDirThresh),1,'last'),NaN]);
+        singleMainDirStart = max([find(AngleStart>(3*MainDirThresh),1,'last'),NaN]);
         tripleMainDirStart = max([peak-strfind([flipud(AngleStart>MainDirThresh)]',consecutivePattern),NaN]);
         MainDirStart = max(tripleMainDirStart,singleMainDirStart);
         % check that the velocity is lower than thevelocity threshold,

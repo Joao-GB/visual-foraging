@@ -196,8 +196,9 @@ function trlIdx = plotForagingFig2Descriptive(trl, goodTrl, probes, mat, whichSu
     end
 
     % Define as cores como interpolação entre os extremos
-    colFirst = mat.drP.darkRed; colLast = mat.drP.darkBlue; colEdge = repmat(.2, [1 3]);
-    colors = [linspace(colFirst(1), colLast(1), nSubj)', linspace(colFirst(2), colLast(2), nSubj)', linspace(colFirst(3), colLast(3), nSubj)']; 
+%     colFirst = mat.drP.darkRed; colLast = mat.drP.darkBlue; 
+    colEdge = repmat(.2, [1 3]);
+    colors = slanCM('bold', nSubj);%[linspace(colFirst(1), colLast(1), nSubj)', linspace(colFirst(2), colLast(2), nSubj)', linspace(colFirst(3), colLast(3), nSubj)']; 
 
     stmRadius = mat.prm.gaborSize_dva/2 ;
     ROI = stmRadius + 2;

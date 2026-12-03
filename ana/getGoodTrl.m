@@ -22,8 +22,13 @@ function [allGoodTrl, fixDurTrl, keepIdx] =  getGoodTrl(trl, mat, trlName)
     P3SaccLatency = [trl(keepIdx).saccLatency] / 1000;
     
     % 
-    latencyMask = P3SaccInterval >= maxSubjDelay & P3SaccLatency <= minSeen & P3SaccInterval1 > PCdelay; % & P3SaccInterval < 0
-
+    if contains(trlName, 'TREINO')
+        % Para o treino não tem requisito de tempo mínimo visto, apenas que
+        % não pode ser tarde demais nem fovear
+        latencyMask = P3SaccInterval >= maxSubjDelay & P3SaccInterval1 > PCdelay; 
+    else
+        latencyMask = P3SaccInterval >= maxSubjDelay & P3SaccLatency <= minSeen & P3SaccInterval1 > PCdelay; % & P3SaccInterval < 0
+    end
     %% 2. Identifica as distâncias entre fixação e probe, bem como a amplitude do PSO
     maxDist = mat.prm.gaborSize_dva/2 + 1.5;
     PSOmax = 1.5;

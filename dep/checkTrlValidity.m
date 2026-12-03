@@ -1,4 +1,4 @@
-function [validMatrix, p3StimMap, saiuMap] = checkTrialValidity(logFilePath, numBlocks, numTrials)
+function [validMatrix, p3StimMap, saiuMap] = checkTrlValidity(logFilePath, numBlocks, numTrials)
 % Rejeita APENAS se houve 'Saiu do currIdx X' com X ~= P3.
 % Trials com inércia ('Permaneceu no alvo') são mantidos pois a fila está íntegra
 % Entradas:

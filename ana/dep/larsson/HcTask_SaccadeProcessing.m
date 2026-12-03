@@ -36,7 +36,7 @@ ampThresDeg = 0.5;
 
 shortSize40ms    = round(0.040 * fs);
 
-padStartSize10ms = round(0.020 * fs);
+padStartSize10ms = round(0.050 * fs);
 padEndSize40ms   = round(0.050 * fs);
 
 psoSize76ms = round(0.076 * fs);
@@ -113,7 +113,9 @@ while saccadesExist ==1
     %initialize the values for the differences between iterations of the
     %threshold calculator, and an initial Peak Threshold value
     Threshdiff = [3,3];
+    ThreshdiffAcc = [3,3];
     PeakThresh = [1000,1000];
+    PeakThreshAcc = [10000,10000];
     for var = 1:2
         
         while Threshdiff(var)>1
@@ -122,13 +124,22 @@ while saccadesExist ==1
             NewThresh = MeanVel(var)+(6*STD(var));
             Threshdiff(var) = PeakThresh(var)-NewThresh;
             PeakThresh(var) = NewThresh;
-            
         end
         
     end
+    for var = 1:2
+        while ThreshdiffAcc(var)>1
+            MeanVel(var) = median(Acc(Acc(:,var)<PeakThreshAcc(var),var));
+            STD(var) = std(Acc(Acc(:,var)<PeakThreshAcc(var),var));
+            NewThresh = MeanVel(var)+(6*STD(var));
+            ThreshdiffAcc(var) = PeakThreshAcc(var)-NewThresh;
+            PeakThreshAcc(var) = NewThresh;
+        end
+    end
     %% 2) find periods that are potential saccades
     %define the portions that are above the threshold for each component
-    isSac = Vel(:,1)>PeakThresh(1) | Vel(:,2)>PeakThresh(2);
+    isSac = Vel(:,1)>min(PeakThresh(1),PeakThresh(2)) | Vel(:,2)>min(PeakThresh(1),PeakThresh(2))| ...
+            Acc(:,1)>min(PeakThreshAcc(1),PeakThreshAcc(2)) | Acc(:,2)>min(PeakThreshAcc(1),PeakThreshAcc(2));
     if isempty(isSac) %if there are none, exit, as there is nothing to analyze
         saccadesExist = 0;
         continue
@@ -214,7 +225,7 @@ while saccadesExist ==1
             saccadeCount = saccadeCount+1;
             [StartPoint(saccadeCount),EndPoint(saccadeCount),Peak(saccadeCount),...
                 PeakTime(saccadeCount)] = calcEndPoints(SacStructInput...
-                (SacStart(stamp):SacEnd(stamp),:), Vel(SacStart(stamp):SacEnd(stamp)), fs);
+                (SacStart(stamp):SacEnd(stamp),:), Vel(SacStart(stamp):SacEnd(stamp),:), fs);
         end
     end
     %remove any NaN from bad eye samples

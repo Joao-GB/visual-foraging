@@ -106,8 +106,7 @@ function [trlProps, analysis, eyeData, evTimes] = foragingAnalysis1(subj, ses, s
             disp('> Gráficos de efeito PSA secundários');
 
             % Efeito de categorias do pré-probe e do probe
-            plotPSAcat([trlProps.preProbeCat], [trlProps.probeCat], [trlProps.probeHit], [trlProps.nSaccProbeHit], mat.drP);
-            
+            plotPSAcat1([allTrlProps(allGoodTrl).preProbeCat], [allTrlProps(allGoodTrl).probeCat], [allTrlProps(allGoodTrl).nSaccProbeCat], [allTrlProps(allGoodTrl).probeResp], [allTrlProps(allGoodTrl).nSaccProbeResp], mat.drP);            
             % Efeito da direção da sacada (tanto em ângulo como em 'faixa' de
             % amplitude ao redor da direção)
             plotSacDirEffect(rotProbeFix, rotProbePos, rotNSaccProbePos, sHit, nHit, mat.drP)
